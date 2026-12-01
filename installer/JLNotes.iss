@@ -118,17 +118,25 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
 Filename: "{tmp}\windowsdesktop-runtime-win-x64.exe"; Parameters: "/install /quiet /norestart"; \
   StatusMsg: "Installing .NET {#DotNetVersion} Desktop Runtime..."; \
   Check: not IsDotNetInstalled; Flags: skipifdoesntexist
-; Offer to launch on the Finished page. Default checked.
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName} now"; \
-  Flags: nowait postinstall skipifsilent
-; A silent upgrade never shows the Finished page, so relaunch the app it killed
-; ourselves -- tray-only (--minimized), like a boot launch. The in-app
-; self-updater passes /RELAUNCHVISIBLE=1 so the panel the user was looking at
-; comes back up instead.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--minimized"; \
-  Flags: nowait skipifnotsilent; Check: WasAppRunningAtStart and not RelaunchVisible
-Filename: "{app}\{#MyAppExeName}"; \
-  Flags: nowait skipifnotsilent; Check: WasAppRunningAtStart and RelaunchVisible
+
+; Setup never starts JL Notes as its own child. Launch.iss hands Explorer a
+; shortcut to the app instead, and its header says why. Its two lines are the
+; Launch box on the Finished page (ticked by default) and the relaunch after a
+; silent upgrade. A silent upgrade never shows the Finished page, so Setup
+; brings back the app it closed. That line is for the in-app self-updater: it
+; passes /RELAUNCHVISIBLE=1 so the panel the user was looking at comes back up.
+#define MySilentStart "WasAppRunningAtStart and RelaunchVisible"
+#include "Launch.iss"
+
+; Any other silent upgrade brings the app back tray-only (--minimized), like a
+; boot launch. Explorer cannot pass an option to a program, so a second shortcut
+; carries it.
+[Icons]
+Name: "{app}\{#MyAppName} (in the tray)"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--minimized"
+
+#define StartInTray ViaExplorer('{app}\' + MyAppName + ' (in the tray).lnk')
+[Run]
+{#StartInTray}; Flags: nowait skipifnotsilent; Check: WasAppRunningAtStart and not RelaunchVisible
 
 [UninstallDelete]
 ; Remove the install dir (shipped files are auto-removed; this sweeps any
