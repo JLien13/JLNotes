@@ -25,13 +25,20 @@ public static class FlowDocumentHelper
     private const string BorderSubtleBrushKey = "BorderSubtleBrush";
     private const string TextMutedBrushKey = "TextMutedBrush";
 
-    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp" };
+    // The one list of picture types, in the order the Add Images picker shows them.
+    // Nothing else names them: a note takes in only these (drop, paste, the picker),
+    // shows them as thumbnails, and Word export embeds them as pictures.
+    private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"];
 
-    /// <summary>Single source of truth for which attachments count as images
-    /// (inline thumbnails here, embedded pictures in Word export).</summary>
-    internal static bool IsImageFile(string filename) =>
-        ImageExtensions.Contains(Path.GetExtension(filename));
+    /// <summary>Single source of truth for which files count as images: what a note
+    /// takes in, what shows as an inline thumbnail, and what Word export embeds.</summary>
+    public static bool IsImageFile(string filename) =>
+        ImageExtensions.Contains(Path.GetExtension(filename), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The Add Images picker's file filter, built from the same list, so the
+    /// picker never offers a file the note would then refuse.</summary>
+    public static string ImagePickerFilter =>
+        "Images|" + string.Join(";", ImageExtensions.Select(ext => "*" + ext));
 
     /// <summary>The one rule for what {{x}} means: an attachment only if file x is in
     /// the note's folder. Anything else, like the template text {{companyName}}, is

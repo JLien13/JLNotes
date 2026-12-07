@@ -536,13 +536,9 @@ public partial class NoteItemViewModel : ObservableObject
 
     public void HandleImageDrop(string[] filePaths, System.Windows.Controls.RichTextBox richTextBox)
     {
-        var imageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp" };
-
         foreach (var path in filePaths)
         {
-            var ext = System.IO.Path.GetExtension(path);
-            if (!imageExtensions.Contains(ext)) continue;
+            if (!FlowDocumentHelper.IsImageFile(path)) continue;
 
             var fileName = _noteService.AddAttachment(_note, path);
             FlowDocumentHelper.InsertAttachment(richTextBox, fileName, AttachmentsDir);
@@ -559,7 +555,7 @@ public partial class NoteItemViewModel : ObservableObject
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Filter = "Images|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp",
+            Filter = FlowDocumentHelper.ImagePickerFilter,
             Multiselect = true,
             Title = "Add Images"
         };
