@@ -13,6 +13,10 @@ A lightweight WPF sticky-notes app that integrates with Claude Code via shared m
 - Priority levels (high, medium, low) with visual indicators
 - Tag system with color coding
 - Search and filter notes
+- Notes show formatted: headings, bold, italic, code, lists, quotes and tables are drawn, with
+  the markdown marks kept faint so a note is still edited in place and saved exactly as written.
+  Tables are real tables, edited cell by cell. Ctrl+B and Ctrl+I type the bold and italic
+  marks. Paste is plain text, and copy gives the note's own text
 - Clickable links (Ctrl+Click to open) and live `- [ ]` task checkboxes in note bodies
 - Links between notes: `[[note-file-name]]` (Obsidian's syntax) opens that note, and each note lists the notes that link to it ("Linked from"). "Copy Link" in the note menu gives you a link to paste
 - Nothing is lost: every save, delete and outside edit keeps the old copy. "Earlier Versions..." in the note menu puts one back, Undo appears after a delete, and "Deleted Notes..." in the tray menu brings back older deletes
@@ -20,7 +24,7 @@ A lightweight WPF sticky-notes app that integrates with Claude Code via shared m
 - One click joins Claude Code to your notes: Settings > Claude > Connect (see below)
 - The same notes on several PCs: point each one at a shared Dropbox folder in Settings (see below)
 - Paste or drag-drop images straight into a note (inline thumbnails)
-- Export notes to Word, embedded images included
+- Export notes to Word, formatted the same way (headings, lists, tables), embedded images included
 - Dark and light themes
 - File watcher — notes created externally (e.g. by Claude Code) appear instantly
 - Launching the app while it's already running just brings up the existing panel

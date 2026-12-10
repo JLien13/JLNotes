@@ -56,14 +56,21 @@ public static class RichTextBoxBehavior
             rtb.PreviewMouseLeftButtonDown -= OnPreviewMouseDown;
             rtb.MouseMove -= OnMouseMove;
             rtb.MouseLeave -= OnMouseLeave;
+            rtb.PreviewKeyDown -= OnPreviewKeyDown;
+            rtb.TextChanged -= OnTextChanged;
             DataObject.RemovePastingHandler(rtb, OnPaste);
+            DataObject.RemoveCopyingHandler(rtb, OnCopying);
 
             rtb.AddHandler(UIElement.DropEvent, (DragEventHandler)OnDrop, true);
             rtb.AddHandler(UIElement.DragOverEvent, (DragEventHandler)OnDragOver, true);
             rtb.PreviewMouseLeftButtonDown += OnPreviewMouseDown;
             rtb.MouseMove += OnMouseMove;
             rtb.MouseLeave += OnMouseLeave;
+            rtb.PreviewKeyDown += OnPreviewKeyDown;
+            rtb.TextChanged += OnTextChanged;
             DataObject.AddPastingHandler(rtb, OnPaste);
+            DataObject.AddCopyingHandler(rtb, OnCopying);
+            AddMarkdownCommands(rtb);
         }
     }
 
@@ -81,6 +88,88 @@ public static class RichTextBoxBehavior
         var document = hiddenInWindow ? null : GetDocument(rtb);
         if (document == null || !ReferenceEquals(rtb.Document, document))
             rtb.Document = document ?? new FlowDocument();
+    }
+
+    #endregion
+
+    #region Typing
+
+    // A line typed in is drawn again once typing pauses this long (FlowDocumentHelper
+    // .RedrawChangedLines), so "## " makes a heading and "**" around a word makes it bold.
+    private static readonly TimeSpan RedrawAfter = TimeSpan.FromMilliseconds(250);
+
+    private static readonly DependencyProperty RedrawTimerProperty =
+        DependencyProperty.RegisterAttached("RedrawTimer", typeof(System.Windows.Threading.DispatcherTimer), typeof(RichTextBoxBehavior));
+
+    private static void OnTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (sender is not RichTextBox rtb) return;
+        // Undo and Redo put back lines as they were; drawing them again would be a change
+        // of its own, and would throw away what Redo can bring back.
+        if (e.UndoAction is UndoAction.Undo or UndoAction.Redo) return;
+        if (rtb.GetValue(RedrawTimerProperty) is not System.Windows.Threading.DispatcherTimer timer)
+        {
+            timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background, rtb.Dispatcher)
+            {
+                Interval = RedrawAfter
+            };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                if (rtb.CanRedo) return;
+                // Only the look changes: a line is drawn in full before it takes the old
+                // one's place, so if drawing fails the text is exactly as it was.
+                try { JLNotes.Helpers.FlowDocumentHelper.RedrawChangedLines(rtb); }
+                catch { }
+            };
+            rtb.SetValue(RedrawTimerProperty, timer);
+        }
+        timer.Stop();
+        timer.Start();
+    }
+
+    // Shift+Enter starts a new line, as Enter does: a note's lines are its paragraphs, and a
+    // line break inside one would read back as a new line anyway. In a table cell neither
+    // does anything, since a cell is one line of its table.
+    private static void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not RichTextBox rtb) return;
+        if (JLNotes.Helpers.FlowDocumentHelper.IsInTableCell(rtb.CaretPosition))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers != ModifierKeys.Shift) return;
+        EditingCommands.EnterParagraphBreak.Execute(null, rtb);
+        e.Handled = true;
+    }
+
+    // Formatting is markdown typed into the note. Ctrl+B and Ctrl+I type the marks; the
+    // editor's other formatting keys (underline, alignment, font size, lists, indents)
+    // would change only the look and be lost on save, so they do nothing.
+    private static readonly RoutedUICommand[] LookOnlyCommands =
+    [
+        EditingCommands.ToggleUnderline, EditingCommands.ToggleSubscript, EditingCommands.ToggleSuperscript,
+        EditingCommands.IncreaseFontSize, EditingCommands.DecreaseFontSize,
+        EditingCommands.AlignLeft, EditingCommands.AlignCenter, EditingCommands.AlignRight, EditingCommands.AlignJustify,
+        EditingCommands.ToggleBullets, EditingCommands.ToggleNumbering,
+        EditingCommands.IncreaseIndentation, EditingCommands.DecreaseIndentation
+    ];
+
+    private static readonly DependencyProperty HasMarkdownCommandsProperty =
+        DependencyProperty.RegisterAttached("HasMarkdownCommands", typeof(bool), typeof(RichTextBoxBehavior));
+
+    private static void AddMarkdownCommands(RichTextBox rtb)
+    {
+        if ((bool)rtb.GetValue(HasMarkdownCommandsProperty)) return;
+        rtb.SetValue(HasMarkdownCommandsProperty, true);
+
+        rtb.CommandBindings.Add(new CommandBinding(EditingCommands.ToggleBold,
+            (_, e) => { JLNotes.Helpers.FlowDocumentHelper.ToggleMarks(rtb, "**"); e.Handled = true; }));
+        rtb.CommandBindings.Add(new CommandBinding(EditingCommands.ToggleItalic,
+            (_, e) => { JLNotes.Helpers.FlowDocumentHelper.ToggleMarks(rtb, "*"); e.Handled = true; }));
+        foreach (var command in LookOnlyCommands)
+            rtb.CommandBindings.Add(new CommandBinding(command, (_, e) => e.Handled = true));
     }
 
     #endregion
@@ -122,33 +211,75 @@ public static class RichTextBoxBehavior
         try
         {
             if (sender is not RichTextBox rtb) return;
-            if (rtb.DataContext is not NoteItemViewModel vm) return;
+            var vm = rtb.DataContext as NoteItemViewModel;
 
             // Image files copied in Explorer
             if (e.DataObject.GetDataPresent(DataFormats.FileDrop))
             {
-                if (e.DataObject.GetData(DataFormats.FileDrop) is string[] files)
-                {
-                    e.CancelCommand();
+                e.CancelCommand();
+                if (vm != null && e.DataObject.GetData(DataFormats.FileDrop) is string[] files)
                     vm.HandleImageDrop(files, rtb);
-                }
                 return;
             }
 
             // Raw bitmap (Win+Shift+S, PrintScreen, browser "Copy image").
-            // Pastes that also carry text (e.g. Word selections) keep the default
-            // text behavior. Without this handler WPF would render the bitmap in
-            // the editor but SerializeDocument would silently drop it on save.
-            if (e.DataObject.GetDataPresent(DataFormats.Bitmap) &&
-                !e.DataObject.GetDataPresent(DataFormats.UnicodeText))
+            // Pastes that also carry text (e.g. Word selections) go in as their text,
+            // below. Without this handler WPF would render the bitmap in the editor
+            // but SerializeDocument would have no text to save for it.
+            if (vm != null &&
+                e.DataObject.GetDataPresent(DataFormats.Bitmap) &&
+                !e.DataObject.GetDataPresent(DataFormats.UnicodeText) &&
+                (e.DataObject.GetData(DataFormats.Bitmap) as BitmapSource
+                 ?? (Clipboard.ContainsImage() ? Clipboard.GetImage() : null)) is { } image)
             {
-                var image = e.DataObject.GetData(DataFormats.Bitmap) as BitmapSource
-                            ?? (Clipboard.ContainsImage() ? Clipboard.GetImage() : null);
-                if (image == null) return;
-
                 e.CancelCommand();
                 vm.HandleImagePaste(image, rtb);
+                return;
             }
+
+            // Everything else goes in as plain text: the editor only ever holds what a
+            // note's markdown draws, so whatever is pasted reads back exactly as it looks.
+            // (Formatted text from Word or a web page would show, then lose its lists on save.)
+            if (PlainText(e.DataObject) is not { } text)
+            {
+                e.CancelCommand();
+                return;
+            }
+            // A table cell is one line of its table.
+            if (JLNotes.Helpers.FlowDocumentHelper.IsInTableCell(rtb.Selection.Start))
+                text = text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+            e.DataObject = new DataObject(DataFormats.UnicodeText, text);
+            e.FormatToApply = DataFormats.UnicodeText;
+        }
+        catch { }
+    }
+
+    private static string? PlainText(IDataObject data)
+    {
+        if (data.GetData(DataFormats.UnicodeText) is string unicode) return unicode;
+        if (data.GetData(DataFormats.Text) is string text) return text;
+        if (data.GetData(DataFormats.Rtf) is string rtf)
+        {
+            var doc = new FlowDocument();
+            var range = new TextRange(doc.ContentStart, doc.ContentEnd);
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(rtf));
+            range.Load(stream, DataFormats.Rtf);
+            return JLNotes.Helpers.FlowDocumentHelper.SerializeDocument(doc);
+        }
+        return null;
+    }
+
+    // Copying gives the note's own text (its markdown), so a copied task line or table
+    // row pastes back into a note as the same thing. Other programs still get the
+    // formatted copy as well.
+    private static void OnCopying(object sender, DataObjectCopyingEventArgs e)
+    {
+        try
+        {
+            if (sender is not RichTextBox rtb || rtb.Selection.IsEmpty) return;
+            var text = JLNotes.Helpers.FlowDocumentHelper.SerializeRange(rtb.Document, rtb.Selection.Start, rtb.Selection.End);
+            e.DataObject.SetData(DataFormats.UnicodeText, text);
+            e.DataObject.SetData(DataFormats.Text, text);
         }
         catch { }
     }

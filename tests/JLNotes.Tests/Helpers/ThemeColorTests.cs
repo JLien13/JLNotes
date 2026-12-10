@@ -37,6 +37,38 @@ public class ThemeColorTests
 
     private static Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
 
+    private static string ResourcesDir()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "JLNotes.slnx")))
+                return Path.Combine(dir.FullName, "src", "JLNotes", "Resources");
+        throw new DirectoryNotFoundException($"No JLNotes.slnx above {AppContext.BaseDirectory}");
+    }
+
+    private static HashSet<string> KeysOf(string file)
+    {
+        HashSet<string> keys = [];
+        Sta(() =>
+        {
+            using var stream = File.OpenRead(Path.Combine(ResourcesDir(), file));
+            var dictionary = (System.Windows.ResourceDictionary)System.Windows.Markup.XamlReader.Load(stream);
+            keys = dictionary.Keys.Cast<object>().Select(k => k.ToString()!).ToHashSet();
+        });
+        return keys;
+    }
+
+    [Fact]
+    public void BothThemes_DefineTheSameColors()
+    {
+        // A note's code background, its faint marks and every other color it uses must
+        // exist in both themes, or switching theme leaves part of a note undrawn.
+        var dark = KeysOf("Colors.xaml");
+        var light = KeysOf("LightColors.xaml");
+
+        Assert.Equal(dark.Order(), light.Order());
+        Assert.Contains("CodeBackgroundBrush", dark);
+    }
+
     [Fact]
     public void BodyText_UsesThemeTextPrimaryBrush()
     {

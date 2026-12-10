@@ -21,6 +21,14 @@ public class NoteIndexTests
     }
 
     [Fact]
+    public void LinkTargets_IgnoresLinksInsideCode()
+    {
+        var note = At("2026-01-01-a.md", "A", "Run `jln show [[x]]`, then see [[2026-01-02-b]].\n```\n[[2026-01-03-c]]\n```");
+
+        Assert.Equal(["2026-01-02-b"], note.GetLinkTargets());
+    }
+
+    [Fact]
     public void LinkTargets_IgnoresEmptyBrackets()
     {
         var note = At("2026-01-01-a.md", "A", "Nothing here: [[]] or [[ ]].");
