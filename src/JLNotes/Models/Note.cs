@@ -178,10 +178,10 @@ public class Note
     public IEnumerable<string> GetAttachmentTokens() =>
         AttachmentToken.Matches(Body).Select(m => m.Groups[1].Value);
 
-    /// <summary>What the [[...]] links in the body point at. Which note each one
-    /// means is NoteIndex.Resolve's answer.</summary>
-    public IEnumerable<string> GetLinkTargets() =>
-        LinkToken.Matches(Body).Select(m => m.Groups[1].Value.Trim()).Where(t => t.Length > 0);
+    /// <summary>What the [[...]] links in the body point at: the ones drawn as links
+    /// (NoteMarkdown), so one inside code does not count. Which note each one means is
+    /// NoteIndex.Resolve's answer.</summary>
+    public IEnumerable<string> GetLinkTargets() => Helpers.NoteMarkdown.LinkTargets(Body);
 
     /// <summary>How another note links to this one: its file name, which never
     /// changes after the note is made, so the link survives a new title.</summary>

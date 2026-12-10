@@ -22,6 +22,10 @@
     <!-- Border -->
     <Color x:Key="BorderSubtle">#2a2a4a</Color>
 
+    <!-- Code in a note (`code`, code blocks) and a table's header row: a tint over
+         whatever is behind it, so it shows on the card editor and the split pane alike. -->
+    <Color x:Key="CodeBackground">#26ffffff</Color>
+
     <!-- Brushes -->
     <SolidColorBrush x:Key="BgPrimaryBrush" Color="{StaticResource BgPrimary}" />
     <SolidColorBrush x:Key="BgSecondaryBrush" Color="{StaticResource BgSecondary}" />
@@ -32,4 +36,5 @@
     <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMuted}" />
     <SolidColorBrush x:Key="AccentBlueBrush" Color="{StaticResource AccentBlue}" />
     <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtle}" />
+    <SolidColorBrush x:Key="CodeBackgroundBrush" Color="{StaticResource CodeBackground}" />
 </ResourceDictionary>
