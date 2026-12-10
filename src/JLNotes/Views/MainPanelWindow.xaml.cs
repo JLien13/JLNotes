@@ -244,9 +244,7 @@ public partial class MainPanelWindow : Window
     {
         if (DataContext is not MainViewModel mainVm) return;
         mainVm.RefreshNotes(); // Settings lists the projects as they are now (another PC may have changed them)
-        var settingsWindow = new SettingsWindow(mainVm.SettingsService, mainVm.ProjectService, mainVm.ProjectCatalog,
-                ClaudeSkill.ForThisPc())
-            { Owner = this };
+        var settingsWindow = new SettingsWindow(mainVm, ClaudeSkill.ForThisPc()) { Owner = this };
         settingsWindow.SettingsChanged += () =>
         {
             mainVm.RefreshNotes();

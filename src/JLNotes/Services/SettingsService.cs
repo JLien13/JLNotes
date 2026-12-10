@@ -38,11 +38,29 @@ public class SettingsService
     public void SetProjectRepo(string project, string folder)
     {
         var settings = Load();
-        foreach (var spelling in settings.ProjectRepos.Keys.Where(name => ProjectCatalog.Same(name, project)).ToList())
-            settings.ProjectRepos.Remove(spelling);
-        if (!string.IsNullOrWhiteSpace(folder))
-            settings.ProjectRepos[project] = folder;
+        SetRepo(settings.ProjectRepos, project, folder);
         Save(settings);
+    }
+
+    /// <summary>A project took a new name (Settings > Projects > Rename): this PC's repo
+    /// folder for it is <paramref name="folder"/>, kept under the new name only. Renamed to
+    /// no project (""), it keeps none.</summary>
+    public void RenameProjectRepo(string from, string to, string folder)
+    {
+        var settings = Load();
+        SetRepo(settings.ProjectRepos, from, "");
+        if (to.Length > 0)
+            SetRepo(settings.ProjectRepos, to, folder);
+        Save(settings);
+    }
+
+    // Every spelling of the project goes first, so the one written is the one kept.
+    private static void SetRepo(Dictionary<string, string> repos, string project, string folder)
+    {
+        foreach (var spelling in repos.Keys.Where(name => ProjectCatalog.Same(name, project)).ToList())
+            repos.Remove(spelling);
+        if (!string.IsNullOrWhiteSpace(folder))
+            repos[project] = folder;
     }
 
     // The HKCU Run value is the single source of truth for auto-start; the

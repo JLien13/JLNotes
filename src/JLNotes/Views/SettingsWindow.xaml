@@ -222,18 +222,35 @@
                      Foreground="{DynamicResource TextPrimaryBrush}"
                      FontFamily="Segoe UI" FontSize="12"
                      Margin="20,0,20,8"
+                     HorizontalContentAlignment="Stretch"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
+                    <!-- Color dot (ProjectCatalog.BrushOf, as in the note list), name, repo
+                         folder on this PC, and how many notes are in it. -->
                     <DataTemplate>
-                        <StackPanel Margin="2,4">
-                            <TextBlock Text="{Binding Name}"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       FontWeight="SemiBold" FontSize="12" />
-                            <TextBlock Text="{Binding RepoText}"
-                                       ToolTip="{Binding RepoText}"
+                        <Grid Margin="2,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse Width="9" Height="9" Margin="0,4,8,0" VerticalAlignment="Top"
+                                     Fill="{Binding Color}"
+                                     Stroke="{DynamicResource BorderSubtleBrush}" StrokeThickness="1" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding Name}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           FontWeight="SemiBold" FontSize="12"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding RepoText}"
+                                           ToolTip="{Binding RepoText}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           FontSize="10" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding NotesText}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                       FontSize="10" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                                       FontSize="11" Margin="8,0,0,0" VerticalAlignment="Top" />
+                        </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
@@ -243,6 +260,10 @@
                         Style="{StaticResource SubtleButton}"
                         Foreground="{DynamicResource AccentBlueBrush}"
                         Click="AddProject_Click" />
+                <Button Content="Rename…"
+                        Style="{StaticResource RequiresSelectionButton}"
+                        ToolTip="Give it a new name, or pick another project to move its notes into."
+                        Click="RenameProject_Click" />
                 <Button Content="Remove"
                         Style="{StaticResource RequiresSelectionButton}"
                         Click="RemoveProject_Click" />
