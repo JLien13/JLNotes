@@ -89,6 +89,53 @@ public class ProjectCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Rows_ShowEachProjectsNoteCount_AndItsColor()
+    {
+        _catalog.Refresh([new ProjectInfo { Name = "A1i", Color = "#ff6b4a" }, new ProjectInfo { Name = "Empty" }], NoRepos,
+            [In("A1i"), In("HQ"), In("HQ")], ProjectCatalog.AllProjects);
+
+        Assert.Equal(["1 note", "0 notes", "2 notes"], _catalog.Rows.Select(r => r.NotesText));
+        Assert.Same(_catalog.BrushOf("A1i"), _catalog.Rows[0].Color); // the note list's own color
+        Assert.Equal(System.Windows.Media.Brushes.Transparent, _catalog.Rows[2].Color); // HQ has none
+    }
+
+    [Fact]
+    public void DescribeRename_SaysWhatARenameWillDo_BeforeItIsDone()
+    {
+        _catalog.Refresh([new ProjectInfo { Name = "Tools" }], new Dictionary<string, string> { ["Repo'd"] = _dir },
+            [In("Tooling"), In("Tools"), In("Big"), In("Big"), In("Big"), In("Repo'd")], ProjectCatalog.AllProjects);
+
+        Assert.Equal(("Moves its note into \"Tools\", and \"Tooling\" goes away.", true), _catalog.DescribeRename("Tooling", "tools"));
+        Assert.Equal(("Renames \"Big\" to \"Large\". All 3 of its notes go with it.", true), _catalog.DescribeRename("Big", "Large"));
+        Assert.Equal(("Its 3 notes are left with no project, and \"Big\" goes away.", true), _catalog.DescribeRename("Big", ""));
+        Assert.Equal(("Spells it \"BIG\" on every note.", true), _catalog.DescribeRename("Big", "BIG"));
+        Assert.Equal(("Renames \"Repo'd\" to \"New\". Its note goes with it. Other PCs pick its repo folder again in Settings.", true),
+            _catalog.DescribeRename("Repo'd", "New"));
+        Assert.False(_catalog.DescribeRename("Big", "Big").Can);                       // changes nothing
+        Assert.False(_catalog.DescribeRename("Big", ProjectCatalog.AllProjects).Can); // the header's own entry
+    }
+
+    [Fact]
+    public void FromChoice_NoProjectIsBlank()
+    {
+        Assert.Equal("", ProjectCatalog.FromChoice(ProjectCatalog.NoProject));
+        Assert.Equal("Tools", ProjectCatalog.FromChoice("  Tools "));
+    }
+
+    [Fact]
+    public void RenameProjectRepo_KeepsTheFolderUnderTheNewNameOnly()
+    {
+        var settings = new SettingsService(_dir);
+        settings.SetProjectRepo("vg-fleet", @"C:\fleet");
+        settings.SetProjectRepo("Gone", @"C:\gone");
+
+        settings.RenameProjectRepo("VG-Fleet", "Fleet", @"C:\fleet");
+        settings.RenameProjectRepo("Gone", "", @"C:\gone"); // no project keeps no folder
+
+        Assert.Equal(new Dictionary<string, string> { ["Fleet"] = @"C:\fleet" }, settings.Load().ProjectRepos);
+    }
+
+    [Fact]
     public void TheMainView_ListsEachProject_WithThisPcsRepoFolder()
     {
         using var notes = new NoteService(Path.Combine(_dir, "notes"));

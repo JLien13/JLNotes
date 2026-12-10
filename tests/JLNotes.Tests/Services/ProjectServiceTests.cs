@@ -99,6 +99,78 @@ public class ProjectServiceTests : IDisposable
     }
 
     [Fact]
+    public void Rename_ToANewName_KeepsTheEntry_ItsColorAndItsOldRepoFolder()
+    {
+        File.WriteAllText(Path.Combine(_dir, "projects.json"),
+            """[ { "name": "Tooling", "repo": "C:\\old", "color": "#123456" }, { "name": "A1i" } ]""");
+        var service = new ProjectService(_dir);
+
+        service.Rename("tooling", "Tools"); // any spelling of the project
+
+        var renamed = service.Load()[0];
+        Assert.Equal(("Tools", "#123456", @"C:\old"), (renamed.Name, renamed.Color, renamed.Repo));
+        Assert.Equal(2, service.Load().Count);
+    }
+
+    [Fact]
+    public void Rename_OntoAListedProject_DropsTheEntry_AndTheOtherKeepsItsColor()
+    {
+        var service = new ProjectService(_dir);
+        service.Save([new ProjectInfo { Name = "Tooling", Color = "#111111" }, new ProjectInfo { Name = "Tools", Color = "#222222" }]);
+
+        service.Rename("Tooling", "tools");
+
+        var kept = Assert.Single(service.Load());
+        Assert.Equal(("Tools", "#222222"), (kept.Name, kept.Color));
+    }
+
+    [Fact]
+    public void Rename_ToNoProject_DropsTheEntry()
+    {
+        var service = new ProjectService(_dir);
+        service.Save([new ProjectInfo { Name = "Tooling" }, new ProjectInfo { Name = "A1i" }]);
+
+        service.Rename("Tooling", "");
+
+        Assert.Equal(["A1i"], service.Load().Select(p => p.Name));
+    }
+
+    [Fact]
+    public void Rename_ToAnotherSpelling_RespellsTheEntry()
+    {
+        var service = new ProjectService(_dir);
+        service.Save([new ProjectInfo { Name = "vg-fleet", Color = "#333333" }]);
+
+        service.Rename("vg-fleet", "VG-Fleet");
+
+        var kept = Assert.Single(service.Load());
+        Assert.Equal(("VG-Fleet", "#333333"), (kept.Name, kept.Color));
+    }
+
+    [Fact]
+    public void Rename_OfAProjectNotOnTheList_LeavesTheListAsItIs()
+    {
+        var service = new ProjectService(_dir);
+        service.Save([new ProjectInfo { Name = "A1i" }]);
+
+        service.Rename("Only in notes", "Something");
+
+        Assert.Equal(["A1i"], service.Load().Select(p => p.Name));
+    }
+
+    [Fact]
+    public void Rename_OfAListThatIsNotWhole_IsRefused_AndWritesNothing()
+    {
+        var service = new ProjectService(_dir);
+        service.Save([new ProjectInfo { Name = "Tooling" }]);
+        const string partial = "[{\"name\":\"Tooling\"},{\"name\":\"Wo";
+        File.WriteAllText(Path.Combine(_dir, "projects.json"), partial);
+
+        Assert.ThrowsAny<IOException>(() => service.Rename("Tooling", "Tools"));
+        Assert.Equal(partial, File.ReadAllText(Path.Combine(_dir, "projects.json")));
+    }
+
+    [Fact]
     public void ARepoFolderFromAnOlderVersion_StaysInTheListAsItWasWritten()
     {
         // Before 1.3.9 the shared list held each project's repo folder. A PC still on an

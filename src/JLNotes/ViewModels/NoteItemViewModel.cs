@@ -133,7 +133,7 @@ public partial class NoteItemViewModel : ObservableObject
             // A ComboBox reports null when its selection drops out of the list. That
             // is not the user choosing "no project", so it must not clear the project.
             if (value == null) return;
-            var project = value == ProjectCatalog.NoProject ? "" : value;
+            var project = ProjectCatalog.FromChoice(value);
             if (ProjectCatalog.Same(project, EditProject)) return;
             EditProject = project;
             OnPropertyChanged();
@@ -275,6 +275,8 @@ public partial class NoteItemViewModel : ObservableObject
         OnPropertyChanged(nameof(SubtitleText));
         OnPropertyChanged(nameof(ShowSubtitleText));
         OnPropertyChanged(nameof(ProjectColorBrush));
+        // The picker reads the project again as the lists spell it now (one renamed in Settings).
+        OnPropertyChanged(nameof(SplitProjectChoice));
         OnPropertyChanged(nameof(TimeAgo));
         OnPropertyChanged(nameof(IsDone));
         OnPropertyChanged(nameof(StatusMenuText));
@@ -300,6 +302,26 @@ public partial class NoteItemViewModel : ObservableObject
     {
         _note.SortOrder = sortOrder;
         Save(stampUpdated: false);
+    }
+
+    /// <summary>Settings renamed this note's project, or merged it into another. That is not
+    /// an edit of the note, so its "updated" date stays. An open editor takes the new project
+    /// too, so it never saves the old one back. If the file cannot be written now, the note
+    /// stays as it was and this throws.</summary>
+    public void MoveToProject(string project)
+    {
+        var (was, wasInEditor) = (_note.Project, EditProject);
+        _note.Project = project;
+        EditProject = project;
+        try
+        {
+            Save(stampUpdated: false);
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            (_note.Project, EditProject) = (was, wasInEditor);
+            throw;
+        }
     }
 
     [RelayCommand]

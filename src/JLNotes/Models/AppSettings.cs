@@ -64,8 +64,8 @@ public class AppSettings
 
     // This PC's repo folder for each project, by project name (Settings > Projects).
     // Here and not in the shared project list, because the same repo sits in a different
-    // place on each PC. SettingsService.SetProjectRepo is the one writer of this value,
-    // ProjectCatalog.RepoOf the one reader.
+    // place on each PC. SettingsService (SetProjectRepo, RenameProjectRepo) is the one
+    // writer of this value, ProjectCatalog.RepoOf the one reader.
     [JsonPropertyName("projectRepos")]
     public Dictionary<string, string> ProjectRepos { get; set; } = [];
 }

@@ -520,6 +520,50 @@ public partial class MainViewModel : ObservableObject
             if (vm.IsExpanded) vm.SaveEditsCommand.Execute(null);
     }
 
+    /// <summary>
+    /// Settings > Projects > Rename: project <paramref name="from"/> takes the name
+    /// <paramref name="to"/> everywhere it is kept (the shared list, this PC's repo folder for
+    /// it, every note in it). A project that exists already takes the notes in (a merge), and
+    /// "" takes them out of any project. ProjectCatalog.DescribeRename says what it will do.
+    /// Throws, having changed nothing, if the shared list cannot be written now. Returns how
+    /// many notes could not be written (the sync tool held them): running it again moves them.
+    /// </summary>
+    public int RenameProject(string from, string to)
+    {
+        if (string.IsNullOrWhiteSpace(from)) return 0;
+        SaveOpenEditors(); // nothing typed is lost, and no editor saves the old project back
+        RefreshNotes();    // every note in it, and the lists as they are now
+
+        var folder = !ProjectCatalog.Same(from, to) && _projects.RepoOf(to) is { Length: > 0 } own
+            ? own
+            : _projects.RepoOf(from);
+        _projectService.Rename(from, to); // first: the one step that can refuse
+        _settingsService.RenameProjectRepo(from, to, folder);
+
+        // The header keeps a selected project listed, so it lets go of the old name first.
+        var followFilter = ProjectCatalog.Same(SelectedProject, from);
+        if (followFilter)
+            SelectedProject = ProjectCatalog.AllProjects;
+
+        var notMoved = 0;
+        foreach (var item in _items.Where(vm => ProjectCatalog.Same(vm.Project, from) && vm.Project != to).ToList())
+        {
+            try
+            {
+                item.MoveToProject(to);
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+            {
+                notMoved++;
+            }
+        }
+        RefreshNotes();
+
+        if (followFilter && to.Length > 0)
+            SelectedProject = _projects.DisplayName(to);
+        return notMoved;
+    }
+
     // Not a full refresh: that could drop the old project from the list while the
     // header dropdown still has it selected, and the dropdown would answer with null.
     partial void OnSelectedProjectChanged(string value) => UpdateWindows();

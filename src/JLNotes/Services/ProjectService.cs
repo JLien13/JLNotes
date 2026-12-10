@@ -63,6 +63,20 @@ public class ProjectService
 
     public void Remove(string name) => Change(projects => projects.RemoveAll(p => ProjectCatalog.Same(p.Name, name)));
 
+    /// <summary>Gives a listed project a new name, and its entry keeps its color. When
+    /// <paramref name="to"/> is listed already, or is no project (""), the entry goes instead
+    /// and the other stays as it is. A project not on the list is left alone.</summary>
+    public void Rename(string from, string to) => Change(projects =>
+    {
+        var merging = to.Length == 0
+                      || (!ProjectCatalog.Same(from, to) && projects.Any(p => ProjectCatalog.Same(p.Name, to)));
+        if (merging)
+            projects.RemoveAll(p => ProjectCatalog.Same(p.Name, from));
+        else
+            foreach (var entry in projects.Where(p => ProjectCatalog.Same(p.Name, from)))
+                entry.Name = to;
+    });
+
     /// <summary>Adds each project the list lacks (by name). Where both have a project, the
     /// list's own details win.</summary>
     public void AddMissing(IEnumerable<ProjectInfo> more) => Change(projects => AddMissing(projects, more));

@@ -3,11 +3,13 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 using JLNotes.Services;
+using JLNotes.ViewModels;
 
 namespace JLNotes.Views;
 
 public partial class SettingsWindow : Window
 {
+    private readonly MainViewModel _main;
     private readonly SettingsService _settingsService;
     private readonly ProjectService _projectService;
     private readonly ProjectCatalog _projects;
@@ -17,13 +19,14 @@ public partial class SettingsWindow : Window
     /// <summary>The main view reads everything again, its project list included.</summary>
     public event Action? SettingsChanged;
 
-    /// <param name="projects">The main view's project list, which this window shows.</param>
-    public SettingsWindow(SettingsService settingsService, ProjectService projectService, ProjectCatalog projects,
-        ClaudeSkill claudeSkill)
+    /// <param name="main">The main view: its settings, its projects (the list this window
+    /// shows) and its notes, which a project rename moves.</param>
+    public SettingsWindow(MainViewModel main, ClaudeSkill claudeSkill)
     {
-        _settingsService = settingsService;
-        _projectService = projectService;
-        _projects = projects;
+        _main = main;
+        _settingsService = main.SettingsService;
+        _projectService = main.ProjectService;
+        _projects = main.ProjectCatalog;
         _claudeSkill = claudeSkill;
         InitializeComponent();
 
@@ -222,16 +225,17 @@ public partial class SettingsWindow : Window
     {
         if (ProjectList.SelectedItem is not ProjectRow selected) return;
 
+        // A project stays for as long as a note is in it, so its notes move first.
         if (selected.Notes > 0)
         {
-            MessageBox.Show(this,
-                $"\"{selected.Name}\" has {(selected.Notes == 1 ? "1 note" : $"{selected.Notes} notes")} in it, " +
-                "and a project stays for as long as a note is in it. Move them to another project first.",
-                "Remove Project", MessageBoxButton.OK, MessageBoxImage.Information);
+            MoveProject(selected, "Remove project",
+                $"\"{selected.Name}\" still has {selected.NotesText}. Pick a project for " +
+                $"{(selected.Notes == 1 ? "it" : "them")}, and \"{selected.Name}\" goes away.",
+                "Move and remove", startWith: "");
             return;
         }
 
-        var result = MessageBox.Show(
+        var result = MessageBox.Show(this,
             $"Remove project \"{selected.Name}\"?",
             "Remove Project", MessageBoxButton.YesNo, MessageBoxImage.Question);
 
@@ -243,6 +247,31 @@ public partial class SettingsWindow : Window
                 _settingsService.SetProjectRepo(selected.Name, "");
             });
         }
+    }
+
+    private void RenameProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is ProjectRow selected)
+            MoveProject(selected, "Rename project",
+                "Type a new name, or pick a project to move its notes into.",
+                "Rename", startWith: selected.Name);
+    }
+
+    /// <summary>Rename and merge, and Remove for a project that still has notes: one dialog
+    /// (it says what will happen before it is done), then MainViewModel.RenameProject.</summary>
+    private void MoveProject(ProjectRow row, string heading, string lead, string action, string startWith)
+    {
+        var dialog = new RenameProjectWindow(_projects, row.Name, heading, lead, action, startWith) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+
+        var notMoved = 0;
+        ChangeProjects(() => notMoved = _main.RenameProject(row.Name, dialog.Target));
+        ProjectList.SelectedItem = _projects.Rows.FirstOrDefault(r => ProjectCatalog.Same(r.Name, dialog.Target));
+        if (notMoved > 0)
+            MessageBox.Show(this,
+                $"{ProjectRow.NotesCount(notMoved)} could not be changed just now: the sync tool may have " +
+                $"{(notMoved == 1 ? "it" : "them")} open. Do the same again in a moment to finish.",
+                heading, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void BrowseProjectRepo_Click(object sender, RoutedEventArgs e)

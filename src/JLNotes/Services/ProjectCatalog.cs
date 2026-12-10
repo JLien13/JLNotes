@@ -7,10 +7,15 @@ using JLNotes.Models;
 namespace JLNotes.Services;
 
 /// <summary>One project as Settings lists it: its name, its repo folder on this PC
-/// ("" if none) and how many notes are in it.</summary>
-public sealed record ProjectRow(string Name, string Repo, int Notes)
+/// ("" if none), how many notes are in it, and its color (transparent if it has none).</summary>
+public sealed record ProjectRow(string Name, string Repo, int Notes, Brush Color)
 {
     public string RepoText => Repo.Length > 0 ? Repo : "No repo folder on this PC";
+
+    public string NotesText => NotesCount(Notes);
+
+    /// <summary>"1 note", "4 notes": the one wording for a count of notes in Settings.</summary>
+    public static string NotesCount(int notes) => notes == 1 ? "1 note" : $"{notes} notes";
 }
 
 /// <summary>
@@ -78,11 +83,50 @@ public sealed class ProjectCatalog
         PickerChoices.SyncTo([NoProject, .. sorted]);
         // Not a selection the header only keeps listed: that is no project any more.
         Rows = sorted.Where(name => _registered.ContainsKey(name) || noteCounts.ContainsKey(name))
-            .Select(name => new ProjectRow(name, RepoOf(name), noteCounts.GetValueOrDefault(name)))
+            .Select(name => new ProjectRow(name, RepoOf(name), noteCounts.GetValueOrDefault(name),
+                BrushOf(name) ?? Brushes.Transparent))
             .ToList();
     }
 
     public static bool Same(string? a, string? b) => Comparer.Equals(a, b);
+
+    /// <summary>The project a picker entry stands for: "No project" is "".</summary>
+    public static string FromChoice(string choice) => choice == NoProject ? "" : choice.Trim();
+
+    /// <summary>
+    /// What renaming <paramref name="from"/> to <paramref name="to"/> does, in plain words for
+    /// Settings to show before it is done, and whether it can be done. A project that exists
+    /// already takes the notes in (a merge), and "" takes them out of any project.
+    /// MainViewModel.RenameProject does it.
+    /// </summary>
+    public (string Text, bool Can) DescribeRename(string from, string to)
+    {
+        var notes = Rows.FirstOrDefault(r => Same(r.Name, from))?.Notes ?? 0;
+        if (Same(to, AllProjects))
+            return ($"\"{AllProjects}\" is the header's entry for every project. Pick another name.", false);
+        if (to == from)
+            return ("Type a new name, or pick a project to move its notes into.", false);
+        if (to.Length == 0)
+            return (notes switch
+            {
+                0 => $"Removes \"{from}\".",
+                1 => $"Its note is left with no project, and \"{from}\" goes away.",
+                _ => $"Its {notes} notes are left with no project, and \"{from}\" goes away."
+            }, true);
+        if (Same(to, from))
+            return ($"Spells it \"{to}\" on every note.", true);
+        if (Rows.FirstOrDefault(r => Same(r.Name, to)) is { } into)
+            return (notes switch
+            {
+                0 => $"Removes \"{from}\". \"{into.Name}\" stays as it is.",
+                1 => $"Moves its note into \"{into.Name}\", and \"{from}\" goes away.",
+                _ => $"Moves its {notes} notes into \"{into.Name}\", and \"{from}\" goes away."
+            }, true);
+        var goesWith = notes switch { 0 => "", 1 => " Its note goes with it.", _ => $" All {notes} of its notes go with it." };
+        // Each PC keeps its own repo folder for a project, under the project's name.
+        var otherPcs = RepoOf(from).Length > 0 ? " Other PCs pick its repo folder again in Settings." : "";
+        return ($"Renames \"{from}\" to \"{to}\".{goesWith}{otherPcs}", true);
+    }
 
     /// <summary>True if a note in <paramref name="project"/> passes the header filter.</summary>
     public static bool PassesFilter(string project, string selectedFilter) =>
