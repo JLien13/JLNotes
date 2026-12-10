@@ -463,13 +463,27 @@ public class NoteClashTests : IDisposable
     public void Save_WhileTheSyncToolHoldsTheFileAMoment_StillSaves()
     {
         var note = SaveNew(_pcA, "start");
-        var held = new FileStream(note.FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
-        var release = Task.Delay(200).ContinueWith(_ => held.Dispose());
-
         note.Body = "saved anyway";
-        _pcA.Save(note);
-        release.Wait();
+        Exception? failed = null;
+        var saving = new Thread(() =>
+        {
+            try { _pcA.Save(note); }
+            catch (Exception e) { failed = e; }
+        });
 
+        // The file is let go once the save has met it held and is waiting to try again,
+        // as a sync tool lets go a moment later. No timer: a busy machine cannot make the
+        // file come free after the save has given up.
+        using (new FileStream(note.FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            saving.Start();
+            while (saving.IsAlive && (saving.ThreadState & ThreadState.WaitSleepJoin) == 0)
+                Thread.Yield();
+            Assert.True(saving.IsAlive, $"The save ended while the file was held: {failed?.Message}");
+        }
+        saving.Join();
+
+        Assert.Null(failed);
         Assert.Equal("saved anyway", BodyAt(note.FilePath));
     }
 
