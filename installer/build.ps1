@@ -46,6 +46,10 @@ Write-Host "==> Building JL Notes installer, version $Version" -ForegroundColor 
 # Phase 1: dotnet publish (matches README: framework-dependent, self-contained false).
 if (-not $SkipPublish) {
     Write-Host "==> dotnet publish" -ForegroundColor Cyan
+    # Start from an empty publish folder, as the DICOM Send and A1i connector builds do.
+    # dotnet publish only adds and overwrites, and the installer ships the whole folder,
+    # so a file an older build left there would ship too (tray.ico did, up to 1.3.7).
+    if (Test-Path $PublishDir) { Remove-Item -Recurse -Force $PublishDir }
     & dotnet publish $Csproj -c Release -r win-x64 --self-contained false -o $PublishDir
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)" }
     # jln.exe, the notes command for Claude and other tools, ships beside the app.

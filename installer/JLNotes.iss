@@ -244,13 +244,72 @@ begin
   end;
 end;
 
+// After the kill Windows can hold the exe a moment longer: its image is still mapped,
+// or a service has it open. HQ's installer met the Program Compatibility Assistant
+// doing that on 2026-11-30, and that silent upgrade failed. So StopApp waits until the
+// exe is free, the way HQ's installer does, instead of for a fixed time. A file still
+// held after the wait is left to Restart Manager (CloseApplications=force).
+// IsFileFree: CreateFileW with no sharing fails with ERROR_SHARING_VIOLATION while any
+// handle or mapped image remains. Integer for the handle: Windows handles carry 32
+// significant bits in a 32- or 64-bit Setup.
+const
+  GENERIC_READ = $80000000;
+  OPEN_EXISTING = 3;
+  ERROR_SHARING_VIOLATION = 32;
+  INVALID_HANDLE = -1;
+  FILE_FREE_WAIT_MS = 15000;
+  FILE_FREE_POLL_MS = 250;
+
+function CreateFileW(lpFileName: String; dwDesiredAccess, dwShareMode, lpSecurityAttributes,
+  dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile: Cardinal): Integer;
+  external 'CreateFileW@kernel32.dll stdcall';
+function CloseHandle(hObject: Integer): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+// True when nothing holds FileName. A missing file is free; so is one that fails to
+// open for any reason but sharing (the install itself then reports that).
+function IsFileFree(const FileName: String): Boolean;
+var
+  H: Integer;
+begin
+  Result := True;
+  if not FileExists(FileName) then
+    Exit;
+  H := CreateFileW(FileName, GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
+  if H = INVALID_HANDLE then
+    Result := DLLGetLastError() <> ERROR_SHARING_VIOLATION
+  else
+    CloseHandle(H);
+end;
+
+procedure WaitForFileFree(const FileName: String);
+var
+  Waited: Integer;
+begin
+  Waited := 0;
+  while not IsFileFree(FileName) do
+  begin
+    if Waited >= FILE_FREE_WAIT_MS then
+    begin
+      Log('Still held after ' + IntToStr(Waited) + ' ms: ' + FileName + ' (left to Restart Manager)');
+      Exit;
+    end;
+    if Waited = 0 then
+      Log('Waiting for Windows to let go of ' + FileName);
+    Sleep(FILE_FREE_POLL_MS);
+    Waited := Waited + FILE_FREE_POLL_MS;
+  end;
+  if Waited > 0 then
+    Log('Free after ' + IntToStr(Waited) + ' ms: ' + FileName);
+end;
+
 procedure StopApp();
 var
   ResultCode: Integer;
 begin
   Exec(ExpandConstant('{cmd}'), '/c taskkill /F /IM {#MyAppExeName} /T',
        '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Sleep(600); // let the OS release file handles before we overwrite the exe
+  WaitForFileFree(ExpandConstant('{app}\{#MyAppExeName}'));
 end;
 
 { ---------- disk space precheck ---------- }
