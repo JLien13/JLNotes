@@ -16,7 +16,7 @@ public class InstallerLaunchTests
     // The shared launch file: SHA-256 with its line ends as LF. A new copy brings a new value.
     private const string SharedLaunchFile = "2897656fc0815551e858df0e5543d8de332d1cfd9927fba04eca21c21c0874cf";
 
-    private static readonly string InstallerDir = FindInstallerDir();
+    internal static readonly string InstallerDir = FindInstallerDir();
     private static readonly string Script = Path.Combine(InstallerDir, "JLNotes.iss");
     private static readonly string LaunchFile = Path.Combine(InstallerDir, "Launch.iss");
     private static readonly string[] Scripts = Directory.GetFiles(InstallerDir, "*.iss", SearchOption.AllDirectories);
