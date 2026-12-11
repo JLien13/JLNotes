@@ -98,6 +98,11 @@ Name: "startupicon"; Description: "&Launch JL Notes when Windows starts"; GroupD
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; License redistributed next to the exe so the installed version is self-describing.
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "License.txt"; Flags: ignoreversion
+; The icon the shortcuts below name, from the same file the exe and Setup are
+; branded with. The publish folder does not hold it (the app carries it inside), so
+; it is shipped by name here. Taskbar pins made from a shortcut name this path too,
+; so an update that lays it down also mends a pin from an install that lacked it.
+Source: "..\src\JLNotes\tray.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}";                       Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\tray.ico"

@@ -148,4 +148,39 @@ public class InstallerLaunchTests
         foreach (var script in Scripts)
             Assert.DoesNotContain(OwnLines(script), line => line.StartsWith("RedirectionGuard", StringComparison.OrdinalIgnoreCase));
     }
+
+    // A shortcut keeps the icon path it was made with, and so does every taskbar pin
+    // made from it: a path to a file that is not there draws a blank page. So an icon a
+    // shortcut names is either its own program's or a file Setup lays down by name. A
+    // file that only comes in with a wildcard (the publish folder) does not count: it
+    // is there only when the build folder happens to hold it. 1.3.8 to 1.4.1 shipped
+    // without tray.ico that way, and a fresh install showed a blank taskbar icon.
+    [Fact]
+    public void EveryShortcutIcon_IsAFileSetupInstallsByName()
+    {
+        foreach (var script in Scripts)
+        {
+            var lines = Lines(script);
+            var installed = Entries(lines, "Files")
+                .Select(entry => (Source: Field(entry, "Source"), DestDir: Field(entry, "DestDir"), DestName: Field(entry, "DestName")))
+                .Where(file => file.Source != null && file.DestDir != null && !file.Source.Contains('*'))
+                .Select(file => file.DestDir + "\\" + (file.DestName ?? Path.GetFileName(file.Source)))
+                .ToList();
+
+            foreach (var entry in Entries(lines, "Icons"))
+            {
+                var icon = Field(entry, "IconFilename");
+                if (icon == null || icon == Field(entry, "Filename")) continue; // the program's own icon
+                Assert.True(installed.Contains(icon, StringComparer.OrdinalIgnoreCase),
+                    $"{Path.GetFileName(script)} names an icon Setup does not install by name: {entry}");
+            }
+        }
+    }
+
+    /// <summary>One parameter of an entry, such as Source: "..."; null when the entry has none.</summary>
+    private static string? Field(string entry, string name)
+    {
+        var match = Regex.Match(entry, $@"(?:^|;)\s*{name}:\s*""([^""]*)""");
+        return match.Success ? match.Groups[1].Value : null;
+    }
 }
